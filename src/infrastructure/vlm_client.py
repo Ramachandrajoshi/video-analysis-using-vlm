@@ -6,7 +6,8 @@ import os
 import tempfile
 from typing import Optional, Dict, Any, List
 from openai import OpenAI
-from src.domain.models import InspectionResult
+from src.domain.models import AnalysisResult, InspectionResult
+from src.domain.interfaces import AnalyzerPlugin
 
 logger = logging.getLogger(__name__)
 
@@ -14,19 +15,6 @@ class VLMClient:
     def __init__(self, base_url: str, api_key: str, model_name: str):
         self.client = OpenAI(base_url=base_url, api_key=api_key)
         self.model_name = model_name
-        self.system_prompt = (
-            "You are Hotels House Keeping inspector. I'm providing a CCTV camera image "
-            "of a hotel corridor, inspect the image and answer me if any items are laying "
-            "outside of room doors which looks odd to our guest. Respond in JSON format: "
-            "{'notify_house_keeper': boolean, 'items_found': []}."
-        )
-        self.video_prompt = (
-            "You are Hotels House Keeping inspector. I'm providing multiple frames from a CCTV video footage "
-            "of a hotel corridor. Analyze these frames thoroughly and identify if any items are laying "
-            "outside of room doors which looks odd to our guests, or if there are any suspicious activities. "
-            "Look for patterns across the frames. Provide a comprehensive analysis. Respond in JSON format: "
-            "{'notify_house_keeper': boolean, 'items_found': [], 'summary': 'detailed observation'}."
-        )
 
     def _encode_image(self, image_path: str) -> str:
         with open(image_path, "rb") as image_file:
@@ -72,8 +60,88 @@ class VLMClient:
         logger.info(f"Extracted {len(frames_base64)} frames from video")
         return frames_base64
 
-    def inspect_image(self, image_path: str) -> Optional[InspectionResult]:
+    def analyze_with_plugin(self, image_path: str, analyzer: AnalyzerPlugin, is_video: bool = False, num_frames: int = 8) -> Optional[AnalysisResult]:
+        """Generic analysis method that works with any analyzer plugin"""
         try:
+            # Build the complete prompt
+            full_prompt = f"{analyzer.get_system_prompt()}\n\n{analyzer.get_response_format()}"
+            
+            if is_video:
+                logger.info(f"Starting video analysis with {analyzer.name}")
+                frames_base64 = self._extract_frames(image_path, num_frames)
+                
+                if not frames_base64:
+                    logger.error("No frames extracted from video")
+                    return None
+                
+                # Build content array with text prompt and all frames
+                content = [{"type": "text", "text": full_prompt}]
+                for frame_base64 in frames_base64:
+                    content.append({
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{frame_base64}"},
+                    })
+            else:
+                logger.info(f"Starting image analysis with {analyzer.name}")
+                base64_image = self._encode_image(image_path)
+                content = [
+                    {"type": "text", "text": full_prompt},
+                    {
+                        "type": "image_url",
+                        "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"},
+                    },
+                ]
+            
+            response = self.client.chat.completions.create(
+                model=self.model_name,
+                messages=[
+                    {
+                        "role": "user",
+                        "content": content,
+                    }
+                ],
+                response_format={"type": "json_object"} if "gpt-4o" in self.model_name else None
+            )
+
+            raw_content = response.choices[0].message.content
+            parsed_json = self._parse_json_content(raw_content)
+            
+            if parsed_json:
+                return analyzer.parse_response(parsed_json)
+            return None
+
+        except ImportError as e:
+            logger.error(f"Missing dependency: {e}")
+            return None
+        except Exception as e:
+            logger.error(f"VLM analysis failed: {e}")
+            return None
+    
+    def _parse_json_content(self, content: str) -> Optional[dict]:
+        """Extract and parse JSON from VLM response"""
+        try:
+            # Handle potential markdown code blocks
+            json_str = content
+            if "```json" in content:
+                json_str = re.search(r"```json\s*(.*?)\s*```", content, re.DOTALL).group(1)
+            elif "```" in content:
+                json_str = re.search(r"```\s*(.*?)\s*```", content, re.DOTALL).group(1)
+            
+            return json.loads(json_str)
+        except Exception as e:
+            logger.error(f"Failed to parse JSON response: {e}. Content: {content}")
+            return None
+
+    # Legacy methods for backward compatibility
+    def inspect_image(self, image_path: str) -> Optional[InspectionResult]:
+        """Legacy method - use analyze_with_plugin instead"""
+        try:
+            system_prompt = (
+                "You are Hotels House Keeping inspector. I'm providing a CCTV camera image "
+                "of a hotel corridor, inspect the image and answer me if any items are laying "
+                "outside of room doors which looks odd to our guest. Respond in JSON format: "
+                "{'notify_house_keeper': boolean, 'items_found': []}."
+            )
             base64_image = self._encode_image(image_path)
             response = self.client.chat.completions.create(
                 model=self.model_name,
@@ -81,7 +149,7 @@ class VLMClient:
                     {
                         "role": "user",
                         "content": [
-                            {"type": "text", "text": self.system_prompt},
+                            {"type": "text", "text": system_prompt},
                             {
                                 "type": "image_url",
                                 "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"},
@@ -100,8 +168,15 @@ class VLMClient:
             return None
 
     def inspect_video(self, video_path: str, num_frames: int = 8) -> Optional[InspectionResult]:
-        """Analyze video file by extracting frames and analyzing them"""
+        """Legacy method - use analyze_with_plugin instead"""
         try:
+            video_prompt = (
+                "You are Hotels House Keeping inspector. I'm providing multiple frames from a CCTV video footage "
+                "of a hotel corridor. Analyze these frames thoroughly and identify if any items are laying "
+                "outside of room doors which looks odd to our guests, or if there are any suspicious activities. "
+                "Look for patterns across the frames. Provide a comprehensive analysis. Respond in JSON format: "
+                "{'notify_house_keeper': boolean, 'items_found': [], 'summary': 'detailed observation'}."
+            )
             logger.info(f"Starting video analysis for: {video_path}")
             
             # Extract frames from video
@@ -112,7 +187,7 @@ class VLMClient:
                 return None
             
             # Build content array with text prompt and all frames
-            content = [{"type": "text", "text": self.video_prompt}]
+            content = [{"type": "text", "text": video_prompt}]
             
             for idx, frame_base64 in enumerate(frames_base64):
                 content.append({
@@ -144,6 +219,7 @@ class VLMClient:
             return None
 
     def _parse_json_response(self, content: str) -> Optional[InspectionResult]:
+        """Legacy parser for InspectionResult"""
         try:
             # Handle potential markdown code blocks
             json_str = content
