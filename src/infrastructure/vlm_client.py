@@ -6,7 +6,7 @@ import os
 import tempfile
 from typing import Optional, Dict, Any, List
 from openai import OpenAI
-from src.domain.models import AnalysisResult, InspectionResult
+from src.domain.models import AnalysisResult
 from src.domain.interfaces import AnalyzerPlugin
 
 logger = logging.getLogger(__name__)
@@ -130,107 +130,4 @@ class VLMClient:
             return json.loads(json_str)
         except Exception as e:
             logger.error(f"Failed to parse JSON response: {e}. Content: {content}")
-            return None
-
-    # Legacy methods for backward compatibility
-    def inspect_image(self, image_path: str) -> Optional[InspectionResult]:
-        """Legacy method - use analyze_with_plugin instead"""
-        try:
-            system_prompt = (
-                "You are Hotels House Keeping inspector. I'm providing a CCTV camera image "
-                "of a hotel corridor, inspect the image and answer me if any items are laying "
-                "outside of room doors which looks odd to our guest. Respond in JSON format: "
-                "{'notify_house_keeper': boolean, 'items_found': []}."
-            )
-            base64_image = self._encode_image(image_path)
-            response = self.client.chat.completions.create(
-                model=self.model_name,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": [
-                            {"type": "text", "text": system_prompt},
-                            {
-                                "type": "image_url",
-                                "image_url": {"url": f"data:image/jpeg;base64,{base64_image}"},
-                            },
-                        ],
-                    }
-                ],
-                response_format={"type": "json_object"} if "gpt-4o" in self.model_name else None
-            )
-
-            raw_content = response.choices[0].message.content
-            return self._parse_json_response(raw_content)
-
-        except Exception as e:
-            logger.error(f"VLM API call failed: {e}")
-            return None
-
-    def inspect_video(self, video_path: str, num_frames: int = 8) -> Optional[InspectionResult]:
-        """Legacy method - use analyze_with_plugin instead"""
-        try:
-            video_prompt = (
-                "You are Hotels House Keeping inspector. I'm providing multiple frames from a CCTV video footage "
-                "of a hotel corridor. Analyze these frames thoroughly and identify if any items are laying "
-                "outside of room doors which looks odd to our guests, or if there are any suspicious activities. "
-                "Look for patterns across the frames. Provide a comprehensive analysis. Respond in JSON format: "
-                "{'notify_house_keeper': boolean, 'items_found': [], 'summary': 'detailed observation'}."
-            )
-            logger.info(f"Starting video analysis for: {video_path}")
-            
-            # Extract frames from video
-            frames_base64 = self._extract_frames(video_path, num_frames)
-            
-            if not frames_base64:
-                logger.error("No frames extracted from video")
-                return None
-            
-            # Build content array with text prompt and all frames
-            content = [{"type": "text", "text": video_prompt}]
-            
-            for idx, frame_base64 in enumerate(frames_base64):
-                content.append({
-                    "type": "image_url",
-                    "image_url": {"url": f"data:image/jpeg;base64,{frame_base64}"},
-                })
-            
-            logger.info(f"Sending {len(frames_base64)} frames to VLM for analysis")
-            
-            response = self.client.chat.completions.create(
-                model=self.model_name,
-                messages=[
-                    {
-                        "role": "user",
-                        "content": content,
-                    }
-                ],
-                response_format={"type": "json_object"} if "gpt-4o" in self.model_name else None
-            )
-
-            raw_content = response.choices[0].message.content
-            return self._parse_json_response(raw_content)
-
-        except ImportError as e:
-            logger.error(f"Missing dependency for video processing: {e}")
-            return None
-        except Exception as e:
-            logger.error(f"VLM video analysis failed: {e}")
-            return None
-
-    def _parse_json_response(self, content: str) -> Optional[InspectionResult]:
-        """Legacy parser for InspectionResult"""
-        try:
-            # Handle potential markdown code blocks
-            json_str = content
-            if "```json" in content:
-                json_str = re.search(r"```json\s*(.*?)\s*```", content, re.DOTALL).group(1)
-            elif "```" in content:
-                json_str = re.search(r"```\s*(.*?)\s*```", content, re.DOTALL).group(1)
-            
-            # Clean up potential trailing commas or minor issues
-            data = json.loads(json_str)
-            return InspectionResult(**data)
-        except Exception as e:
-            logger.error(f"Failed to parse VLM response: {e}. Content: {content}")
             return None

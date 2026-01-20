@@ -5,7 +5,6 @@ from dotenv import load_dotenv
 from src.infrastructure.vlm_client import VLMClient
 from src.infrastructure.notifications import ConsoleNotificationProvider
 from src.services.analysis_service import AnalysisService
-from src.services.inspector_service import InspectorService
 from src.domain.models import AnalysisMode
 
 # Setup logging
@@ -23,15 +22,7 @@ VLM_MODEL = os.getenv("VLM_MODEL", "llava")
 # Dependency Injection
 vlm_client = VLMClient(base_url=VLM_BASE_URL, api_key=VLM_API_KEY, model_name=VLM_MODEL)
 notifier = ConsoleNotificationProvider()
-
-# New plugin-based service
 analysis_service = AnalysisService(vlm_client, notifier)
-
-# Legacy service for backward compatibility
-inspector_service = InspectorService(vlm_client, notifier)
-
-# Legacy service for backward compatibility
-inspector_service = InspectorService(vlm_client, notifier)
 
 def analyze_image_with_mode(image, mode):
     """Analyze image with selected analysis mode"""
@@ -82,57 +73,10 @@ def analyze_video_with_mode(video, mode):
         logger.error(f"Video analysis error: {e}")
         return f"Error: {str(e)}"
 
-# Legacy functions for backward compatibility
-def analyze_image(image):
-    if image is None:
-        return "Please upload an image."
-    
-    # Gradio provides images as numpy arrays or file paths depending on 'type'
-    # We'll save it temporarily to a file for the VLM client
-    temp_path = "temp_inspection.jpg"
-    import PIL.Image
-    if isinstance(image, str): # file path
-        temp_path = image
-    else:
-        img = PIL.Image.fromarray(image)
-        img.save(temp_path)
-    
-    result = inspector_service.process_image(temp_path)
-    
-    if result:
-        status = "🚨 ALERT SENT" if result.notify_house_keeper else "✅ ALL CLEAR"
-        items = ", ".join(result.items_found) if result.items_found else "None"
-        output = f"Status: {status}\nItems: {items}"
-        if result.summary:
-            output += f"\n\nSummary: {result.summary}"
-        return output
-    return "Failed to analyze image."
-
-def analyze_video(video):
-    """Analyze uploaded video file"""
-    if video is None:
-        return "Please upload a video file."
-    
-    try:
-        # Gradio provides video as a file path
-        result = inspector_service.process_video(video)
-        
-        if result:
-            status = "🚨 ALERT SENT" if result.notify_house_keeper else "✅ ALL CLEAR"
-            items = ", ".join(result.items_found) if result.items_found else "None"
-            output = f"Status: {status}\nItems Found: {items}"
-            if result.summary:
-                output += f"\n\nDetailed Analysis:\n{result.summary}"
-            return output
-        return "Failed to analyze video."
-    except Exception as e:
-        logger.error(f"Video analysis error: {e}")
-        return f"Error analyzing video: {str(e)}"
-
 # Gradio UI Construction
-with gr.Blocks(title="AI Visual Analysis System", theme=gr.themes.Soft()) as demo:
+with gr.Blocks(title="AI Visual Analysis System") as demo:
     gr.Markdown("# 🤖 AI-Powered Visual Analysis System")
-    gr.Markdown("Multi-Purpose Computer Vision Analysis - Powered by Qwen3-VL-30B")
+    gr.Markdown("Multi-Purpose Computer Vision Analysis")
     
     # Mode selection at the top
     with gr.Row():
@@ -154,7 +98,7 @@ with gr.Blocks(title="AI Visual Analysis System", theme=gr.themes.Soft()) as dem
                     image_input = gr.Image(label="Upload Image", height=400)
                     image_analyze_btn = gr.Button("Analyze Image", variant="primary", size="lg")
                 with gr.Column():
-                    image_output = gr.Textbox(label="Analysis Report", lines=20, show_copy_button=True)
+                    image_output = gr.Textbox(label="Analysis Report", lines=20)
             
             image_analyze_btn.click(
                 fn=analyze_image_with_mode,
@@ -171,7 +115,7 @@ with gr.Blocks(title="AI Visual Analysis System", theme=gr.themes.Soft()) as dem
                     video_analyze_btn = gr.Button("Analyze Video", variant="primary", size="lg")
                     gr.Markdown("*Note: Video analysis extracts 8 key frames and may take 30-60 seconds*")
                 with gr.Column():
-                    video_output = gr.Textbox(label="Video Analysis Report", lines=20, show_copy_button=True)
+                    video_output = gr.Textbox(label="Video Analysis Report", lines=20)
             
             video_analyze_btn.click(
                 fn=analyze_video_with_mode,

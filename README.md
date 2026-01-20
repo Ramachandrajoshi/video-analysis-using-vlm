@@ -10,7 +10,6 @@ A plugin-based AI-powered visual analysis platform using Vision Language Models 
 - **🔌 Plugin Architecture** - Easy to add new analysis modes
 - **📸 Image Analysis** - Instant analysis of uploaded images
 - **🎬 Video Analysis** - Comprehensive video footage analysis with frame extraction
-- **📹 Live Stream Monitoring** - Real-time webcam/IP camera integration
 - **🤖 Multiple Analysis Modes**:
   - 🏨 **Hotel Corridor Inspector** - Housekeeping compliance and corridor monitoring
   - 🚗 **Road Accident Detector** - Traffic accident detection and severity assessment
@@ -141,7 +140,7 @@ Each analyzer plugin implements:
 
 ### Supported VLM Models
 
-- **Qwen3-VL-30B** (Recommended)
+- **Qwen3-VL-30B**
 - **GPT-4 Vision**
 - **LLaVA**
 - **Any OpenAI-compatible VLM API**
