@@ -47,9 +47,6 @@ src/
 ├── analyzers/
 │   ├── hotel_analyzer.py
 │   └── road_accident_analyzer.py
-└── services/
-    ├── analysis_service.py (new - plugin orchestration)
-    └── inspector_service.py (legacy - backward compatibility)
 ```
 
 ### 5. VLM Client Updates
@@ -172,10 +169,3 @@ All legacy code continues to work:
 4. **Testability**: Each analyzer can be tested independently
 5. **Scalability**: Easy to add new features and modes
 6. **Reusability**: VLM client works with any analyzer
-
-## Migration Notes
-
-- Old code using `InspectorService` will continue to work
-- New code should use `AnalysisService` with mode selection
-- Response format is now standardized but more flexible
-- Plugin system allows community contributions

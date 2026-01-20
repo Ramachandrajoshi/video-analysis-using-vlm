@@ -5,6 +5,16 @@ A plugin-based AI-powered visual analysis platform using Vision Language Models 
 ![Python](https://img.shields.io/badge/python-3.8+-blue.svg)
 ![License](https://img.shields.io/badge/license-MIT-green.svg)
 
+## 📸 Demo Screenshots
+
+### Hotel Corridor Inspector
+![Hotel Corridor Analysis](screenshots/housekeeping_analysis.png)
+*Detects items left outside rooms and monitors housekeeping compliance*
+
+### Road Accident Detector
+![Road Accident Analysis](screenshots/road_accident_analysis.png)
+*Identifies traffic accidents and assesses severity for emergency response*
+
 ## ✨ Features
 
 - **🔌 Plugin Architecture** - Easy to add new analysis modes
