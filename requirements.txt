@@ -1,0 +1,7 @@
+gradio
+openai
+pydantic
+python-dotenv
+pillow
+numpy
+opencv-python
