@@ -12,9 +12,10 @@ from src.domain.interfaces import AnalyzerPlugin
 logger = logging.getLogger(__name__)
 
 class VLMClient:
-    def __init__(self, base_url: str, api_key: str, model_name: str):
+    def __init__(self, base_url: str, api_key: str, model_name: str, enable_thinking: bool = False):
         self.client = OpenAI(base_url=base_url, api_key=api_key)
         self.model_name = model_name
+        self.enable_thinking = enable_thinking
 
     def _encode_image(self, image_path: str) -> str:
         with open(image_path, "rb") as image_file:
@@ -60,7 +61,7 @@ class VLMClient:
         logger.info(f"Extracted {len(frames_base64)} frames from video")
         return frames_base64
 
-    def analyze_with_plugin(self, image_path: str, analyzer: AnalyzerPlugin, is_video: bool = False, num_frames: int = 8) -> Optional[AnalysisResult]:
+    def analyze_with_plugin(self, image_path: str, analyzer: AnalyzerPlugin, is_video: bool = False, num_frames: int = 8, stream: bool = False) -> Optional[AnalysisResult]:
         """Generic analysis method that works with any analyzer plugin"""
         try:
             # Build the complete prompt
@@ -92,29 +93,76 @@ class VLMClient:
                     },
                 ]
             
-            response = self.client.chat.completions.create(
-                model=self.model_name,
-                messages=[
+            # Build API call parameters
+            api_params = {
+                "model": self.model_name,
+                "messages": [
                     {
                         "role": "user",
                         "content": content,
                     }
                 ],
-                response_format={"type": "json_object"} if "gpt-4o" in self.model_name else None
-            )
-
-            raw_content = response.choices[0].message.content
-            parsed_json = self._parse_json_content(raw_content)
+                "response_format": {"type": "json_object"} if self._supports_json_response() else None,
+                "stream": stream
+            }
             
-            if parsed_json:
-                return analyzer.parse_response(parsed_json)
-            return None
+            # Add thinking parameter if enabled and model supports it
+            if self.enable_thinking and self._supports_thinking_parameter():
+                api_params["thinking"] = {"type": "enabled", "budget_tokens": 10000}
+            
+            if stream:
+                logger.info(f"Using streaming response for {self.model_name}")
+                return self._analyze_with_streaming(api_params, analyzer)
+            else:
+                logger.info(f"Using blocking response for {self.model_name}")
+                response = self.client.chat.completions.create(**api_params)
+
+                raw_content = response.choices[0].message.content
+                parsed_json = self._parse_json_content(raw_content)
+                
+                if parsed_json:
+                    return analyzer.parse_response(parsed_json)
+                return None
 
         except ImportError as e:
             logger.error(f"Missing dependency: {e}")
             return None
         except Exception as e:
             logger.error(f"VLM analysis failed: {e}")
+            return None
+    
+    def _supports_json_response(self) -> bool:
+        """Check if the model supports JSON response format"""
+        # Support GPT-4o, GPT-4-turbo, and other models with 'o' or 'turbo' in the name
+        return "gpt-4" in self.model_name.lower() or "o1" in self.model_name.lower() or "deepseek" in self.model_name.lower()
+    
+    def _supports_thinking_parameter(self) -> bool:
+        """Check if the model supports the thinking parameter (only o1 series)"""
+        return "o1" in self.model_name.lower()
+    
+    def _analyze_with_streaming(self, api_params: dict, analyzer: AnalyzerPlugin) -> Optional[AnalysisResult]:
+        """Handle streaming response and accumulate the full content"""
+        try:
+            response = self.client.chat.completions.create(**api_params)
+            
+            full_content = []
+            for chunk in response:
+                if chunk.choices and len(chunk.choices) > 0:
+                    delta = chunk.choices[0].delta
+                    if delta.content:
+                        full_content.append(delta.content)
+            
+            raw_content = "".join(full_content)
+            logger.info(f"Streaming completed. Received {len(raw_content)} characters")
+            
+            parsed_json = self._parse_json_content(raw_content)
+            
+            if parsed_json:
+                return analyzer.parse_response(parsed_json)
+            return None
+            
+        except Exception as e:
+            logger.error(f"Streaming analysis failed: {e}")
             return None
     
     def _parse_json_content(self, content: str) -> Optional[dict]:

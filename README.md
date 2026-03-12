@@ -20,6 +20,8 @@ A plugin-based AI-powered visual analysis platform using Vision Language Models 
 - **🔌 Plugin Architecture** - Easy to add new analysis modes
 - **📸 Image Analysis** - Instant analysis of uploaded images
 - **🎬 Video Analysis** - Comprehensive video footage analysis with frame extraction
+- **🔄 Streaming Responses** - Real-time output as the model generates responses
+- **🌐 Multi-API Support** - OpenAI API or self-hosted VLM endpoints
 - **🤖 Multiple Analysis Modes**:
   - 🏨 **Hotel Corridor Inspector** - Housekeeping compliance and corridor monitoring
   - 🚗 **Road Accident Detector** - Traffic accident detection and severity assessment
@@ -62,9 +64,14 @@ pip install -r requirements.txt
 Create a `.env` file in the root directory:
 
 ```env
-VLM_BASE_URL=http://your-vlm-server/v1
-VLM_API_KEY=your_api_key_here
-VLM_MODEL=qwenvlm
+# OpenAI Configuration (recommended for best performance)
+OPENAI_API_KEY=your-openai-api-key-here
+OPENAI_MODEL=gpt-4o
+
+# OR Local VLM Configuration (for self-hosted models)
+VLM_BASE_URL=http://localhost/v1
+VLM_API_KEY=ollama
+VLM_MODEL=llava
 ```
 
 5. **Run the application**
@@ -72,7 +79,9 @@ VLM_MODEL=qwenvlm
 python app.py
 ```
 
-The web interface will be available at `http://localhost:7860`
+The web interface will be available at `http://localhost:7862`
+
+> **Note:** The application automatically detects which API to use based on your environment variables. If `OPENAI_API_KEY` is set, it uses OpenAI API. Otherwise, it uses the local VLM endpoint.
 
 ## 🏗️ Architecture
 
@@ -148,12 +157,48 @@ Each analyzer plugin implements:
 
 ## 🔧 Configuration
 
-### Supported VLM Models
+### 🌐 API Selection
 
-- **Qwen3-VL-30B**
-- **GPT-4 Vision**
-- **LLaVA**
-- **Any OpenAI-compatible VLM API**
+The application supports two API configurations:
+
+1. **OpenAI API** (Recommended for best performance)
+   - Set `OPENAI_API_KEY` environment variable
+   - Use models: `gpt-4o`, `gpt-4o-mini`, `gpt-4-turbo`, `gpt-4`
+
+2. **Local VLM Endpoint** (For self-hosted models)
+   - Set `VLM_BASE_URL` and `VLM_API_KEY`
+   - Use any OpenAI-compatible endpoint (Ollama, vLLM, etc.)
+
+### 🤖 Supported Models
+
+| Provider | Models |
+|----------|--------|
+| **OpenAI** | gpt-4o, gpt-4o-mini, gpt-4-turbo, gpt-4 |
+| **Local** | llava, qwen2.5-vl, phi-3.5-vision, or any OpenAI-compatible model |
+
+### 📡 Streaming Feature
+
+The application now supports **streaming responses** for real-time output:
+
+- Enable streaming via the UI checkbox "Enable Streaming Response"
+- Responses appear character-by-character as the model generates them
+- Recommended for longer analysis tasks
+
+### Model Selection in UI
+
+Use the **⚙️ API Configuration** accordion in the web interface to:
+- Switch between OpenAI API and Local VLM
+- Select pre-configured models (gpt-4o, llava, qwen2.5-vl, etc.)
+- Enter custom model names for advanced configurations
+
+### Video Processing
+
+The system extracts frames from videos for analysis. You can customize frame extraction:
+
+```python
+# In app.py or when using the service directly
+result = analysis_service.analyze_video(video_path, mode, num_frames=12)  # Extract 12 frames instead of 8
+```
 
 ### Video Processing
 
@@ -350,4 +395,4 @@ This system is designed to assist monitoring operations and should not be relied
 
 ---
 
-**Made with ❤️ for intelligent visual monitoring | Extensible Plugin Architecture**
+**Made with ❤️ from NSP**
